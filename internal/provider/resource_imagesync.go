@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/google"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
@@ -38,6 +37,10 @@ func (r *ImageSyncResource) Schema(ctx context.Context, req resource.SchemaReque
 			"source": schema.StringAttribute{
 				MarkdownDescription: "Repository reference to the source image you wish to mirror",
 				Required:            true,
+			},
+			"use_application_default_credentials": schema.BoolAttribute{
+				MarkdownDescription: "Pull the source image with Application Default Credentials. Use this for a private Google registry, such as Artifact Registry. Leave unset to pull anonymously. Public registries such as Docker Hub stay anonymous either way. Destination writes always use Application Default Credentials.",
+				Optional:            true,
 			},
 			"destination": schema.StringAttribute{
 				MarkdownDescription: "Repository reference to the source image that you wish to mirror",
@@ -88,8 +91,14 @@ func (r *ImageSyncResource) Create(ctx context.Context, req resource.CreateReque
 	src := data.Source.ValueString()
 	dest := data.Destination.ValueString()
 
+	srcAuth, err := image.AuthForImage(ctx, src, data.UseApplicationDefaultCredentials.ValueBool())
+	if err != nil {
+		resp.Diagnostics.AddError("failed to authenticate to source registry", err.Error())
+		return
+	}
+
 	// getting source image
-	srcImg, exists, srcDigest, err := image.GetRemoteImage(src, authn.Anonymous)
+	srcImg, exists, srcDigest, err := image.GetRemoteImage(src, srcAuth)
 	switch {
 	case err != nil:
 		resp.Diagnostics.AddError("failed to get remote image", err.Error())
@@ -198,6 +207,7 @@ func (r *ImageSyncResource) Update(ctx context.Context, req resource.UpdateReque
 	// or by adding/changing kms_key_id. No image copy is necessary; just
 	// propagate config changes to state and re-sign if needed.
 	state.Source = config.Source
+	state.UseApplicationDefaultCredentials = config.UseApplicationDefaultCredentials
 
 	// Capture the old key before overwriting, so the comparison below is valid.
 	oldKmsKeyId := state.KmsKeyId

@@ -1,6 +1,7 @@
 package image
 
 import (
+	"context"
 	"regexp"
 	"strings"
 
@@ -8,9 +9,37 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/google"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
+
+// AuthForImage returns Application Default Credentials when
+// useApplicationDefaultCredentials is set and the image is on a Google
+// registry (Artifact Registry, gcr.io). Those credentials come from the
+// metadata server when this runs in a GKE pod. Otherwise the registry is
+// fetched anonymously.
+func AuthForImage(ctx context.Context, imageRef string, useApplicationDefaultCredentials bool) (authn.Authenticator, error) {
+	if !useApplicationDefaultCredentials {
+		return authn.Anonymous, nil
+	}
+
+	ref, err := name.ParseReference(imageRef, name.WeakValidation)
+	if err != nil {
+		return nil, err
+	}
+	if !isGoogleRegistry(ref.Context().RegistryStr()) {
+		return authn.Anonymous, nil
+	}
+	return google.NewEnvAuthenticator(ctx)
+}
+
+func isGoogleRegistry(host string) bool {
+	return host == "gcr.io" ||
+		strings.HasSuffix(host, ".gcr.io") ||
+		strings.HasSuffix(host, ".pkg.dev") ||
+		strings.HasSuffix(host, ".google.com")
+}
 
 // getRemoteImage returns a remote image if it exists along with a string
 // representation of it's digest
