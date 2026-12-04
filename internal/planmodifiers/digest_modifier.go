@@ -3,7 +3,6 @@ package planmodifiers
 import (
 	"context"
 
-	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/ravelin-community/terraform-provider-ravelin/internal/image"
@@ -37,10 +36,20 @@ func (r ImageDigest) PlanModifyString(ctx context.Context, req planmodifier.Stri
 
 	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
 
+	if data.UseApplicationDefaultCredentials.IsUnknown() {
+		return
+	}
+
 	source := data.Source.ValueString()
 
+	srcAuth, err := image.AuthForImage(ctx, source, data.UseApplicationDefaultCredentials.ValueBool())
+	if err != nil {
+		resp.Diagnostics.AddError("failed to authenticate to source registry", err.Error())
+		return
+	}
+
 	// let's get the source image digest
-	_, exists, srcDigest, err := image.GetRemoteImage(data.Source.ValueString(), authn.Anonymous)
+	_, exists, srcDigest, err := image.GetRemoteImage(source, srcAuth)
 	switch {
 	case err != nil:
 		resp.Diagnostics.AddError("failed to get remote image", err.Error())
