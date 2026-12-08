@@ -58,6 +58,7 @@ resource "ravelin_imagesync" "hello" {
 ### Optional
 
 - `kms_key_id` (String) GCP KMS key resource ID used to cosign the image after it is mirrored, e.g. `projects/my-project/locations/global/keyRings/my-ring/cryptoKeys/my-key/cryptoKeyVersions/1`. Optional.
+- `use_application_default_credentials` (Boolean) Pull the source image with Application Default Credentials. Use this for a private Google registry, such as Artifact Registry. Leave unset to pull anonymously. Public registries such as Docker Hub stay anonymous either way. Destination writes always use Application Default Credentials.
 
 ### Read-Only
 
